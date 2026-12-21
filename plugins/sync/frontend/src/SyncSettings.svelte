@@ -1,4 +1,6 @@
 <script>
+  import SyncIssues from './SyncIssues.svelte'
+  let issuesDialog
   import { onDestroy, onMount } from 'svelte'
   import { deriveSyncState, formatSyncError, formatExactSyncTime } from './syncState.js'
 
@@ -250,6 +252,12 @@
   <h2 style="margin:0 0 0.25rem;color:var(--vt-color-text-primary, #e0e0f0);font-size:1.2rem;">{tr('ui.title', null, 'Sync')}</h2>
   <p style="color:var(--vt-color-text-muted, #a0a0b8);font-size:0.85rem;margin-bottom:1.25rem;">{tr('ui.description', null, 'Synchronize your vault across devices.')}</p>
 
+  <SyncIssues bind:this={issuesDialog} {api} {tr} refresh={load} issues={settings?.issues || []} />
+  {#if settings?.issues?.length}
+    <button class="vt-button" type="button" data-open-sync-issues on:click={() => issuesDialog.show()}>
+      {tr('ui.issues.count', { count: settings.issues.length }, 'Sync issues ({count})')}
+    </button>
+  {/if}
   {#if errorMsg}
     <div style="overflow-wrap:anywhere;padding:0.5rem 0.75rem;margin-bottom:0.75rem;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:6px;color:var(--vt-color-danger-foreground, #ff6b6b);font-size:0.85rem;">{errorMsg}</div>
   {/if}

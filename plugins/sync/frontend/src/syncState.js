@@ -160,6 +160,9 @@ export function formatSyncError(error, tr) {
   if (detail === `ui.serverError.${code}`) detail = '';
   if (!detail) {
     const causes = [
+      [/^dependency$/, 'dependency', 'Waiting for an earlier change on this path.'],
+      [/invalid-path|not-a-file|not-a-folder|already-exists/, 'path', 'The path is invalid or occupied.'],
+      [/invalid remote base64/, 'format', 'Invalid file contents.'],
       [/parent-not-found/, 'parent', 'The parent folder is missing.'],
       [/unpushed local/, 'pending', 'The operation conflicts with unsent local changes.'],
       [/would replace local file/, 'overwrite', 'A local file has different contents.'],

@@ -1,4 +1,6 @@
 <script>
+  import SyncIssues from './SyncIssues.svelte'
+  let issuesDialog
   import { onMount, onDestroy } from 'svelte'
   import { createSyncController, deriveSyncState, formatSyncError, formatExactSyncTime, formatRelativeSyncTime } from './syncState.js'
 
@@ -17,6 +19,7 @@
   $: presentation = deriveSyncState(status)
 
   function statusColor(presentation) {
+    if (status?.issues?.length) return '#fbbf24'
     if (presentation.kind === 'success') return '#34d399'
     if (presentation.kind === 'error' || presentation.kind === 'revoked') return '#ff6b6b'
     if (presentation.kind === 'syncing') return '#60a5fa'
@@ -25,6 +28,7 @@
   }
 
   function statusText(presentation, status, locale) {
+    if (status?.issues?.length && !status.syncing && !status.lastError) return tr('ui.issues.count', { count: status.issues.length }, 'Sync issues ({count})')
     const relative = formatRelativeSyncTime(status?.lastSyncAt, locale)
     const labels = {
       success: relative
@@ -55,6 +59,7 @@
   }
 
   function openSettings() {
+    if (status?.issues?.length && !status.lastError) return issuesDialog.show()
     if (api?.ui?.openSettings) {
       api.ui.openSettings()
     }
@@ -80,6 +85,7 @@
   })
 </script>
 
+<SyncIssues bind:this={issuesDialog} {api} {tr} refresh={() => controller.refresh()} issues={status?.issues || []} />
 <button class="sync-status-bar" on:click={openSettings} title={statusTooltip(presentation, status, locale)}>
   <span class="status-dot" style="background: {statusColor(presentation)}"></span>
   <span class="status-label">{statusText(presentation, status, locale)}</span>
