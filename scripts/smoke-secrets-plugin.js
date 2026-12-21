@@ -153,7 +153,7 @@ async function flush() {
   if (!(manifest.contributes.views || []).some((item) => item.component === 'SecretsView')) throw new Error('secrets global view missing');
   if (!(manifest.contributes.sidebarItems || []).some((item) => item.view === 'verstak.secrets.view')) throw new Error('secrets global sidebar item missing');
   if (!(manifest.contributes.workspaceItems || []).some((item) => item.component === 'SecretsView')) throw new Error('secrets workspace item missing');
-  if (!(manifest.contributes.settingsPanels || []).some((item) => item.component === 'SecretsView')) throw new Error('secrets settings panel missing');
+  if ((manifest.contributes.settingsPanels || []).some((item) => item.component === 'SecretsView')) throw new Error('unlock view must not be duplicated in settings');
 
   const document = makeDocument();
   const errorLog = [];
