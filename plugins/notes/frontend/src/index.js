@@ -35,6 +35,10 @@
     '.notes-filter{width:11rem}',
     '.notes-sort{width:8rem;appearance:none;background-color:var(--vt-color-input, #0f1424);background-image:linear-gradient(45deg,transparent 50%,#8b8ba8 50%),linear-gradient(135deg,#8b8ba8 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:1.6rem}.notes-sort option{background:var(--vt-color-input, #0f1424);color:var(--vt-color-text-primary,#f4f7fb)}',
     '.notes-filter:focus,.notes-sort:focus{border-color:var(--vt-color-accent,#4ecca3);box-shadow:var(--vt-focus-ring,0 0 0 2px rgba(78,204,163,.34))}',
+    '.notes-layout{display:flex;flex:1;min-height:0}.notes-nav{flex:0 0 25%;min-width:9rem;max-width:18rem;overflow:auto;padding:.45rem;border-right:1px solid var(--vt-color-border);background:var(--vt-color-surface-muted)}',
+    '.notes-branch{display:flex;align-items:center;min-width:7rem}.notes-branch button{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:.45rem;background:none;color:var(--vt-color-text-secondary);border:0;border-radius:5px;cursor:pointer;font:inherit;font-size:.82rem;padding:.45rem .35rem;min-width:0}.notes-branch button:last-child{flex:1}.notes-branch span,.notes-location{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.notes-branch i{display:flex;flex:none}.notes-branch svg{flex:none;width:16px;height:16px;color:var(--vt-color-warning)}',
+    '.notes-branch button:hover{background:var(--vt-color-surface-hover)}.notes-branch button[aria-current=true]{background:var(--vt-color-surface-selected);color:var(--vt-color-accent)}.notes-branch .notes-toggle{width:1.45rem;justify-content:center;flex:none}.notes-location{font-size:.75rem;color:var(--vt-color-text-muted);max-width:30%}',
+    '@container (max-width:540px){.notes-layout{flex-direction:column}.notes-nav{flex:0 1 auto;max-width:none;max-height:35%;border-bottom:1px solid var(--vt-color-border)}}',
     '.notes-list{flex:1;overflow:auto;min-height:0}',
     '.notes-item{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;border-bottom:1px solid var(--vt-color-border,#30313b);cursor:pointer;font-size:.85rem}',
     '.notes-item:hover{background:var(--vt-color-surface-hover,#1b2440)}',
@@ -103,6 +107,7 @@
   }
 
   var ICONS = {
+    folder: 'M2 5h8l2 2h10v13H2z',
     note: 'M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 9h-1v1c0 .83-.67 1.5-1.5 1.5S9 12.83 9 12V9.5c0-.83.67-1.5 1.5-1.5S12 8.67 12 9.5v1h1v-1c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v2.5c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5v-1z',
     overview: 'M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z',
     add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
@@ -135,6 +140,28 @@
   function notesFolderPath(parent) {
     parent = cleanPath(parent);
     return parent ? parent + '/Notes' : 'Notes';
+  }
+
+  // Only follow direct child directories reported by the vault Files API.
+  async function noteEntries(api, root) {
+    var queue = [root], result = [];
+    for (var i = 0; i < queue.length; i++) {
+      var dir = queue[i], entries;
+      try { entries = await api.files.list(dir); }
+      catch (err) {
+        if (isNotFoundError(err)) continue;
+        throw err;
+      }
+      (entries || []).forEach(function (entry) {
+        var path = cleanPath(entry.relativePath || dir + '/' + entry.name);
+        if (parentPath(path) !== dir || /^\.{1,2}$/.test(fileName(path))) return;
+        if (entry.type === 'folder') queue.push(path);
+        if (entry.type === 'folder' || (entry.type === 'file' && /\.(md|markdown)$/i.test(path))) {
+          result.push(Object.assign({}, entry, { relativePath: path }));
+        }
+      });
+    }
+    return result;
   }
 
   function titleFromFilename(filename) {
@@ -233,6 +260,9 @@
       var workspaceName = workspaceRoot || (workspaceNode && (workspaceNode.name || workspaceNode.title)) || '';
 
       var notes = [];
+      var root = notesFolderPath(workspaceRoot);
+      var folder = '', folders = [], collapsed = new Set(), loadId = 0;
+      function destination() { return folder || root; }
       var selectedPath = '';
       // Multi-select exists for merging. selectedPath stays the anchor for the
       // single-note actions and for shift-range selection.
@@ -276,19 +306,6 @@
         });
       }
 
-      function listNotes(parent) {
-        return api.files.list(notesFolderPath(parent)).then(function (entries) {
-          return (entries || []).filter(function (entry) {
-            return entry.type === 'file' && /\.(md|markdown)$/i.test(entry.name || '');
-          }).map(function (entry) {
-            return noteFromEntry(parent, entry);
-          });
-        }).catch(function (err) {
-          if (isNotFoundError(err)) return [];
-          throw err;
-        });
-      }
-
       function ensureNotesFolder(parent) {
         return api.files.createFolder(notesFolderPath(parent)).catch(function (err) {
           if (!isConflictError(err)) throw err;
@@ -298,7 +315,7 @@
       function createNote(parent, title) {
         var trimmedTitle = String(title || '').trim();
         if (!trimmedTitle) return Promise.reject(new Error('note title must not be empty'));
-        var folder = notesFolderPath(parent);
+        var folder = destination();
         var path = folder + '/' + normalizeNoteFilename(trimmedTitle);
         return ensureNotesFolder(parent).then(function () {
           return readNoteCatalog(api, folder);
@@ -359,6 +376,15 @@
       });
       mergeBtn.style.display = 'none';
       toolbar.appendChild(createBtn);
+      var folderBtn = el('button', { className: 'notes-btn', 'data-action': 'folder',
+        onClick: function () { hideCreate(); createModal = showNoteFormModal('folder'); }
+      });
+      function labelFolder() {
+        folderBtn.innerHTML = iconSvg('folder');
+        folderBtn.appendChild(document.createTextNode(tr('ui.newFolder', null, 'New folder')));
+      }
+      labelFolder();
+      toolbar.appendChild(folderBtn);
       toolbar.appendChild(mergeBtn);
       toolbar.appendChild(el('div', { className: 'notes-filter-group' }, [filterInput, sortSelect]));
       toolbar.appendChild(el('span', { style: { flex: '1' } }));
@@ -369,7 +395,50 @@
       containerEl.appendChild(titleBar);
 
       var listContainer = el('div', { className: 'notes-list', 'data-notes-list': '' });
-      containerEl.appendChild(listContainer);
+      var nav = el('nav', { className: 'notes-nav' });
+      containerEl.appendChild(el('div', { className: 'notes-layout' }, [nav, listContainer]));
+
+      function selectFolder(path) {
+        folder = path;
+        collapsed.delete(path);
+        selectedPath = filterText = filterInput.value = '';
+        selectedPaths = {};
+        renderFolders();
+        renderList();
+        listContainer.scrollTop = 0;
+      }
+
+      function renderFolders() {
+        nav.innerHTML = '';
+        var children = new Map();
+        folders.forEach(function (path) {
+          var key = parentPath(path);
+          if (!children.has(key)) children.set(key, []);
+          children.get(key).push(path);
+        });
+        function branch(path, depth) {
+          var nested = children.get(path) || [];
+          var line = el('div', { className: 'notes-branch' });
+          line.style.marginLeft = depth * 16 + 'px';
+          var label = path ? fileName(path) : tr('ui.allNotes', null, 'All notes');
+          var toggle = el('button', { className: 'notes-toggle', 'aria-label': label,
+            'aria-expanded': String(!collapsed.has(path)),
+            onClick: function () {
+              if (collapsed.has(path)) collapsed.delete(path); else collapsed.add(path);
+              renderFolders();
+            }
+          }, [collapsed.has(path) ? '▸' : '▾']);
+          if (!nested.length) { toggle.disabled = true; toggle.style.visibility = 'hidden'; }
+          line.appendChild(toggle);
+          line.appendChild(el('button', { 'data-notes-folder': path, title: path || label,
+            'aria-current': String(folder === path), onClick: function () { selectFolder(path); }
+          }, [el('i', { innerHTML: iconSvg(path ? 'folder' : 'note') }), el('span', {}, [label])]));
+          nav.appendChild(line);
+          if (!collapsed.has(path)) nested.sort().forEach(function (child) { branch(child, depth + 1); });
+        }
+        branch('', 0);
+        branch(root, 0);
+      }
 
       var createModal = null;
       var createInput = null;
@@ -408,13 +477,16 @@
         listContainer.innerHTML = '';
         listContainer.appendChild(el('div', { className: 'notes-empty' }, [tr('ui.loading', null, 'Loading...')]));
 
-        var parent = notesParent();
-        listNotes(parent).then(function (result) {
-          if (disposed) return;
-          notes = result || [];
+        var ticket = ++loadId;
+        noteEntries(api, root).then(function (result) {
+          if (disposed || ticket !== loadId) return;
+          folders = result.filter(function (e) { return e.type === 'folder'; }).map(function (e) { return e.relativePath; });
+          notes = result.filter(function (e) { return e.type === 'file'; }).map(function (e) { return noteFromEntry(notesParent(), e); });
+          if (folder && folder !== root && !folders.includes(folder)) { selectFolder(''); return; }
+          renderFolders();
           renderList();
         }).catch(function (err) {
-          if (disposed) return;
+          if (disposed || ticket !== loadId) return;
           renderEmpty(userFacingError('ui.loadError', 'Could not load notes. Please try again.', err));
         });
       }
@@ -437,8 +509,7 @@
         var payload = (event && event.payload) || {};
         var changedPath = cleanPath(payload.path || '');
         if (!changedPath) return true;
-        var parent = notesParent();
-        return changedPath === parent || changedPath.indexOf(parent + '/') === 0;
+        return changedPath === root || changedPath.startsWith(root + '/');
       }
 
       function actionInitial(action) {
@@ -466,6 +537,7 @@
       function visibleNotes() {
         var q = filterText.trim().toLowerCase();
         var filtered = (notes || []).filter(function (note) {
+          if (folder && parentPath(note.path) !== folder) return false;
           if (!q) return true;
           return String(note.title || '').toLowerCase().indexOf(q) !== -1 ||
             String(note.path || '').toLowerCase().indexOf(q) !== -1;
@@ -476,7 +548,7 @@
       function renderList() {
         updateSelectionControls();
         listContainer.innerHTML = '';
-        if (!notes || notes.length === 0) {
+        if (!notes.length || (folder && !notes.some(function (note) { return parentPath(note.path) === folder; }))) {
           renderEmpty(tr('ui.empty', null, 'No notes yet'));
           return;
         }
@@ -532,6 +604,7 @@
           }, [
             el('span', { className: 'notes-item-icon', innerHTML: iconSvg('note') }),
             el('span', { className: 'notes-item-name', textContent: note.title || fileName(note.path), title: note.title || note.path }),
+            !folder && parentPath(note.path) !== root ? el('span', { className: 'notes-location', title: parentPath(note.path) }, [parentPath(note.path).slice(root.length + 1)]) : null,
             el('span', { className: 'notes-item-actions' }, actionButtons)
           ]);
           listContainer.appendChild(row);
@@ -616,7 +689,7 @@
         var requestedPath = cleanPath(props && props.toolRequest && props.toolRequest.openNotePath);
         if (!requestedPath) return;
         var parent = parentPath(requestedPath);
-        if ((parent !== notesParent() && parent !== notesFolderPath(notesParent())) || !/\.(md|markdown)$/i.test(requestedPath)) {
+        if ((/(^|\/)\.{1,2}(\/|$)/.test(requestedPath) || (parent !== notesParent() && parent !== root && !parent.startsWith(root + '/'))) || !/\.(md|markdown)$/i.test(requestedPath)) {
           setStatus(tr('ui.openError', null, 'Could not open the note. It may have been moved or deleted.'), 'error');
           return;
         }
@@ -640,7 +713,35 @@
       // One modal shape for every "name it and confirm" step. It used to
       // branch on an isRename boolean in six places, which left no room for a
       // third caller without adding a second boolean.
+      function confirmFolder() {
+        var name = createInput.value.trim();
+        if (!name || /[\\/]/.test(name) || /^\.{1,2}$/.test(name)) {
+          setCreateError(tr('ui.folderInvalid', null, 'Enter a single folder name.'));
+          return;
+        }
+        var dir = destination(), path = dir + '/' + name;
+        ensureNotesFolder(notesParent()).then(function () {
+          return api.files.createFolder(path);
+        }).then(function () {
+          if (disposed) return;
+          hideCreate();
+          collapsed.delete(dir);
+          selectFolder(path);
+          loadNotes();
+        }).catch(function (err) {
+          setCreateError(userFacingError('ui.folderError', 'Could not create folder.', err));
+        });
+      }
+
       var noteFormModes = {
+        folder: {
+          title: function () { return tr('ui.newFolder', null, 'New folder'); },
+          placeholder: function () { return tr('ui.folderName', null, 'Folder name'); },
+          confirmLabel: function () { return tr('ui.create', null, 'Create'); },
+          initialValue: function () { return ''; },
+          confirm: confirmFolder, cancel: hideCreate,
+          store: function (input, error) { createInput = input; createError = error; }
+        },
         create: {
           title: function () { return tr('ui.createTitle', null, 'Create note'); },
           placeholder: function () { return tr('ui.noteTitle', null, 'Note title'); },
@@ -787,10 +888,9 @@
           return;
         }
 
-        var parent = notesParent();
-        var targetPath;
+        var targetPath, targetDir = destination();
         try {
-          targetPath = cleanPath(notesFolderPath(parent) + '/' + normalizeNoteFilename(title));
+          targetPath = cleanPath(targetDir + '/' + normalizeNoteFilename(title));
         } catch (err) {
           setMergeError(tr('ui.titleInvalid', null, 'This title cannot be used as a file name.'));
           return;
@@ -807,7 +907,7 @@
         // Read every source before writing anything: a merge that produced a
         // half-filled note because one read failed would be worse than a merge
         // that did not happen.
-        readNoteCatalog(api, notesFolderPath(parent)).then(function (catalog) {
+        readNoteCatalog(api, targetDir).then(function (catalog) {
           if (titleConflict(catalog, title, '')) throw new Error('conflict: note title or alias');
           return Promise.all(chosen.map(function (note) {
             return api.files.readText(note.path).then(function (content) {
@@ -1014,6 +1114,8 @@
         localeUnsubscribe = api.i18n.onDidChangeLocale(function () {
           createBtn.innerHTML = iconSvg('add') + ' ' + tr('ui.newNote', null, 'New Note');
           filterInput.setAttribute('placeholder', tr('ui.filter', null, 'Filter notes'));
+          labelFolder();
+          renderFolders();
           titleBar.textContent = tr('ui.title', { workspace: workspaceName }, 'Notes in ' + workspaceName);
           renderList();
         });
@@ -1084,7 +1186,7 @@
       });
     }
     var workspace = cleanPath(args.workspaceRootPath);
-    return api.files.list(notesFolderPath(workspace)).catch(function (err) {
+    return noteEntries(api, notesFolderPath(workspace)).catch(function (err) {
       if (isNotFoundError(err)) return [];
       throw err;
     }).then(function (entries) {
@@ -1108,7 +1210,11 @@
     var workspace = cleanPath(args.workspaceRootPath);
     var title = String(args.title || '').trim();
     if (!title) return Promise.reject(new Error('note title must not be empty'));
-    var folder = notesFolderPath(workspace);
+    var root = notesFolderPath(workspace);
+    var folder = cleanPath(args.noteFolder || root);
+    if ((folder !== root && !folder.startsWith(root + '/')) || folder.includes('\\') || /(^|\/)\.{1,2}(\/|$)/.test(folder)) {
+      return Promise.reject(new Error('Invalid notes folder'));
+    }
     var path = folder + '/' + normalizeNoteFilename(title);
     return api.files.createFolder(folder).catch(function (err) {
       if (!isConflictError(err)) throw err;
@@ -1135,7 +1241,7 @@
     }
     var path = cleanPath(args && args.path);
     if (!path) return Promise.reject(new Error('note path must not be empty'));
-    var workspace = cleanPath((args && args.workspaceRootPath) || parentPath(parentPath(path)));
+    var workspace = cleanPath((args && args.workspaceRootPath) || (path.includes('/Notes/') ? path.slice(0, path.indexOf('/Notes/')) : parentPath(parentPath(path))));
     return api.workbench.openResource({
       kind: 'vault-file',
       path: path,
@@ -1156,7 +1262,7 @@
     if (!workspace || !api || !api.files || typeof api.files.list !== 'function') return Promise.resolve({});
     var notesPath = notesFolderPath(workspace);
     return Promise.all([
-      api.files.list(notesPath).catch(function () { return []; }),
+      noteEntries(api, notesPath).catch(function () { return []; }),
       api.files.list(workspace).catch(function () { return []; })
     ]).then(function (results) {
       var noteFiles = (results[0] || []).filter(function (entry) {

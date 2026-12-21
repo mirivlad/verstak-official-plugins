@@ -278,6 +278,23 @@ async function mountNotes(api, props = {}) {
   }
   outside.component.unmount(outside.container);
 
+  const books = 'Project/Notes/Для книг';
+  requestedApi.entries.set(books, { type: 'folder' });
+  requestedApi.entries.set(books + '/Роман.md', { type: 'file', content: '# Роман' });
+  const nested = await mountNotes(requestedApi, { toolRequest: { openNotePath: books + '/Роман.md' } });
+  if (requestedApi.opened[1]?.path !== books + '/Роман.md') throw new Error('nested Overview note did not open');
+  const folder = walk(nested.container, node => node.getAttribute?.('data-notes-folder') === books);
+  folder.click();
+  const shown = () => walk(nested.container, node => node.getAttribute?.('data-note-path') === books + '/Роман.md');
+  if (!shown() || walk(nested.container, node => node.getAttribute?.('data-note-path') === 'Project/Notes/Requested.md')) {
+    throw new Error('selected folder must show only direct children');
+  }
+  requestedApi.entries.delete(books + '/Роман.md');
+  requestedApi.emitFileChanged({ operation: 'sync' });
+  await flush();
+  if (shown()) throw new Error('nested list stale after sync');
+  nested.component.unmount(nested.container);
+
   const emptyApi = makeApi();
   const emptyMounted = await mountNotes(emptyApi);
   if (walk(emptyMounted.container, (node) => node.getAttribute && node.getAttribute('data-action') === 'overview')) {

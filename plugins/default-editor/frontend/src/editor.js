@@ -1000,7 +1000,10 @@ export const DefaultEditor = {
             resultList.append(button('create-linked-note', tr('ui.createLinkedNote', 'Create this note and insert link'), async () => {
               try {
                 const title = input.value.trim();
-                const created = await api.capabilities.invoke('verstak/notes/v1', 'create', { title, workspaceRootPath: folder.replace(/\/?Notes$/, '') });
+                const noteFolder = path.startsWith(folder + '/') ? path.slice(0, path.lastIndexOf('/')) : folder;
+                const created = await api.capabilities.invoke('verstak/notes/v1', 'create', {
+                  title, workspaceRootPath: folder.replace(/\/?Notes$/, ''), noteFolder
+                });
                 if (created.conflict) throw new Error('conflict');
                 await getCatalog(true);
                 insert(`[[${created.filename ? created.filename.replace(/\.(md|markdown)$/i, '').replace(/_/g, ' ') : title}]]`);

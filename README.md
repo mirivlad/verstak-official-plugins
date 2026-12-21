@@ -104,3 +104,11 @@ Copyright © 2026 Verstak contributors. Licensed under
 [GNU AGPLv3 or later](LICENSE).
 
 [Actions 2.0](plugins/actions/README.md): applications, explicit scripts and URLs, with global/Deal scope and device-local review.
+
+### Nested notes
+
+The Notes tab opens on all Markdown notes under the Deal's `Notes/` directory.
+Select a folder to list only its direct notes. Expand branches separately
+with the arrows. New folders, notes and merged notes use the selected
+directory, or `Notes/` in All notes. Overview and the editor's note links
+include nested notes. Existing paths and note contents are preserved.

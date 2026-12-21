@@ -9,7 +9,16 @@ export function notesFolder(request) {
 }
 
 export async function readCatalog(api, folder) {
-  const entries = await api.files.list(folder);
+  const entries = [];
+  const directories = new Set([folder]);
+  for (const dir of directories) {
+    for (const entry of (await api.files.list(dir)) || []) {
+      const relativePath = entry.relativePath || `${dir}/${entry.name}`;
+      if (relativePath !== `${dir}/${entry.name}` || /^(\.|\.\.)$|[\\/]/.test(entry.name)) continue;
+      if (entry.type === 'folder') directories.add(relativePath);
+      else entries.push({ ...entry, relativePath });
+    }
+  }
   const notes = (entries || []).filter(e => e.type === 'file' && /\.(md|markdown)$/i.test(e.name)).map(e => ({
     path: e.relativePath || `${folder}/${e.name}`, title: e.name.replace(/\.(md|markdown)$/i, '').replace(/_/g, ' '), aliases: [],
   }));
