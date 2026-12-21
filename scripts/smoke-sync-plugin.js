@@ -126,7 +126,18 @@ function assertKind(deriveSyncState, dto, expected) {
 
 (async () => {
   const stateModulePath = path.join(root, 'plugins', 'sync', 'frontend', 'src', 'syncState.js');
-  const { createSyncController, deriveSyncState } = await import(pathToFileURL(stateModulePath).href);
+  const { createSyncController, deriveSyncState, formatSyncError } = await import(pathToFileURL(stateModulePath).href);
+
+  const assert = require('node:assert/strict');
+  const ru = require('../plugins/sync/locales/ru.json');
+  const tr = (key, params) => (ru[key] || key).replace(/\{(\w+)\}/g, (_, name) => params[name]);
+  const failure = 'pull apply failed at sequence 6 for file Профиль/Notes/qqq1.md (test-id): ';
+  assert.equal(formatSyncError(new Error(failure + 'parent-not-found: Профиль/Notes'), tr),
+    'Операция №6 · Профиль/Notes/qqq1.md — Не найдена родительская папка.');
+  assert.match(formatSyncError(failure + 'conflict: remote update would replace unpushed local file', tr), /неотправленные/);
+  assert.equal(formatSyncError('push: sync-server:unauthorized', tr), ru['ui.serverError.unauthorized']);
+  assert.ok(!formatSyncError(failure + 'unexpected token secret', tr).includes('secret'));
+  assert.ok(!formatSyncError('https://user:secret@example.com', tr));
 
   assertKind(deriveSyncState, { configured: true, revoked: true }, 'revoked');
   assertKind(deriveSyncState, { configured: true, syncing: true }, 'syncing');

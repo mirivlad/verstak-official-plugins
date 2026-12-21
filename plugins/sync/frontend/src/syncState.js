@@ -148,3 +148,36 @@ export function createSyncController(options) {
     },
   };
 }
+
+// Backend errors can contain credentials, URLs or response bodies. Only
+// display recognized diagnostics and the vault-relative operation path.
+export function formatSyncError(error, tr) {
+  const text = String(error?.message || error || '');
+  const match = text.match(/pull apply failed at sequence (\d+) for (?:file|folder|workspace|workspace-folder) (.+?) \([\w-]+\): (.+)/);
+  const reason = match?.[3] || text;
+  const code = reason.match(/sync-server:([a-z_]+)/)?.[1];
+  let detail = code ? tr(`ui.serverError.${code}`, null, '') : '';
+  if (detail === `ui.serverError.${code}`) detail = '';
+  if (!detail) {
+    const causes = [
+      [/parent-not-found/, 'parent', 'The parent folder is missing.'],
+      [/unpushed local/, 'pending', 'The operation conflicts with unsent local changes.'],
+      [/would replace local file/, 'overwrite', 'A local file has different contents.'],
+      [/identity mismatch|duplicate identity/, 'identity', 'The item has a different identity.'],
+      [/conflict:/, 'conflict', 'The operation conflicts with local data.'],
+      [/missing move source|not-found|not found/, 'missing', 'The item could not be found.'],
+      [/permission denied|access is denied/i, 'permission', 'Access denied.'],
+      [/no space left on device/, 'space', 'There is no space left on the device.'],
+      [/timeout|deadline exceeded/i, 'timeout', 'The server did not respond in time.'],
+      [/connection refused|no such host|network is unreachable/i, 'network', 'Cannot reach the sync server.'],
+      [/certificate|tls:/i, 'certificate', 'Could not establish a secure connection.'],
+      [/blob/i, 'blob', 'Could not transfer or verify the file contents.'],
+    ];
+    const cause = causes.find(([pattern]) => pattern.test(reason));
+    if (cause) detail = tr('ui.cause.' + cause[1], null, cause[2]);
+  }
+  if (!match) return detail;
+  const [, sequence, path] = match;
+  const context = tr('ui.failedOperation', { sequence, path }, 'Operation {sequence} · {path}');
+  return context + ' — ' + (detail || tr('ui.cause.apply', null, 'Could not apply the remote change.'));
+}

@@ -1,6 +1,6 @@
 <script>
   import { onMount, onDestroy } from 'svelte'
-  import { createSyncController, deriveSyncState, formatExactSyncTime, formatRelativeSyncTime } from './syncState.js'
+  import { createSyncController, deriveSyncState, formatSyncError, formatExactSyncTime, formatRelativeSyncTime } from './syncState.js'
 
   export let api = null
 
@@ -50,7 +50,7 @@
       lines.push(tr('ui.status.pendingCount', { count: status.unpushedOps }, 'Pending changes: {count}'))
     }
     if (status?.lastWarning) lines.push(tr('ui.status.warning', null, 'Some files still need attention.'))
-    if (status?.lastError) lines.push(tr('ui.status.lastError', null, 'The last synchronization failed.'))
+    if (status?.lastError) lines.push(formatSyncError(status.lastError, tr) || tr('ui.status.lastError', null, 'The last synchronization failed.'))
     return lines.join('\n')
   }
 

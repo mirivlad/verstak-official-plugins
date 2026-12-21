@@ -1,6 +1,6 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
-  import { deriveSyncState, formatExactSyncTime } from './syncState.js'
+  import { deriveSyncState, formatSyncError, formatExactSyncTime } from './syncState.js'
 
   export let api = null
 
@@ -38,10 +38,7 @@
 
   function reportError(key, fallback, error) {
     console.warn('[verstak.sync] operation failed:', error)
-    const code = String(error?.message || error || '').match(/sync-server:([a-z_]+)/)?.[1]
-    const localized = code ? tr(`ui.serverError.${code}`, null, '') : ''
-    if (localized && localized !== `ui.serverError.${code}`) return localized
-    return tr(key, null, fallback)
+    return formatSyncError(error, tr) || tr(key, null, fallback)
   }
 
   function syncAPI() {
@@ -254,7 +251,7 @@
   <p style="color:var(--vt-color-text-muted, #a0a0b8);font-size:0.85rem;margin-bottom:1.25rem;">{tr('ui.description', null, 'Synchronize your vault across devices.')}</p>
 
   {#if errorMsg}
-    <div style="padding:0.5rem 0.75rem;margin-bottom:0.75rem;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:6px;color:var(--vt-color-danger-foreground, #ff6b6b);font-size:0.85rem;">{errorMsg}</div>
+    <div style="overflow-wrap:anywhere;padding:0.5rem 0.75rem;margin-bottom:0.75rem;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:6px;color:var(--vt-color-danger-foreground, #ff6b6b);font-size:0.85rem;">{errorMsg}</div>
   {/if}
   {#if resultMsg && !errorMsg}
     <div style="padding:0.5rem 0.75rem;margin-bottom:0.75rem;border-radius:6px;font-size:0.85rem;{resultKind === 'warning' ? 'background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--vt-color-warning, #f59e0b);' : 'background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.3);color:var(--vt-color-success, #34d399);'}">{resultMsg}</div>
@@ -268,8 +265,8 @@
     </div>
   {/if}
   {#if settings && settings.lastError && !errorMsg}
-    <div style="padding:0.5rem 0.75rem;margin-bottom:0.75rem;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:6px;color:var(--vt-color-danger-foreground, #ff6b6b);font-size:0.85rem;">
-      {tr('ui.lastSyncError', null, 'The last synchronization did not finish. Try again.')}
+    <div style="overflow-wrap:anywhere;padding:0.5rem 0.75rem;margin-bottom:0.75rem;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:6px;color:var(--vt-color-danger-foreground, #ff6b6b);font-size:0.85rem;">
+      {formatSyncError(settings.lastError, tr) || tr('ui.lastSyncError', null, 'The last synchronization did not finish. Try again.')}
     </div>
   {/if}
   {#if settings && settings.lastWarning && !errorMsg}
