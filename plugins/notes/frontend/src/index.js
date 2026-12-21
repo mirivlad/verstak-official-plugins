@@ -248,6 +248,8 @@
     return /not.?found|does not exist|no such/i.test(msg);
   }
 
+  // Only keep list state in memory for the return from an editor.
+  var lastList = null;
   var NotesView = {
     mount: function (containerEl, props, api) {
       injectStyles();
@@ -277,6 +279,15 @@
       var noteActions = [];
       var filterText = '';
       var sortMode = 'title-asc';
+      var dealKey = workspaceNode && workspaceNode.id;
+      var restore = dealKey && lastList && lastList.dealKey === dealKey && lastList.root === root ? lastList : null;
+      if (restore) {
+        folder = restore.folder;
+        filterText = restore.filter;
+        sortMode = restore.sort;
+        selectedPath = restore.selected;
+        collapsed = new Set(restore.collapsed);
+      }
       var renameTarget = null;
 
       function tr(key, params, fallback) {
@@ -485,6 +496,10 @@
           if (folder && folder !== root && !folders.includes(folder)) { selectFolder(''); return; }
           renderFolders();
           renderList();
+          if (restore) {
+            listContainer.scrollTop = restore.scroll;
+            restore = null;
+          }
         }).catch(function (err) {
           if (disposed || ticket !== loadId) return;
           renderEmpty(userFacingError('ui.loadError', 'Could not load notes. Please try again.', err));
@@ -669,6 +684,8 @@
 
       function openNote(note) {
         if (!note) return;
+        lastList = { dealKey: dealKey, root: root, folder: folder, selected: note.path,
+          sort: sortMode, filter: filterText, collapsed: Array.from(collapsed), scroll: listContainer.scrollTop };
         var ext = '.md';
         api.workbench.openResource({
           kind: 'vault-file',
@@ -1105,6 +1122,8 @@
 
       // ─── Init ───────────────────────────────────────────────
 
+      filterInput.value = filterText;
+      sortSelect.value = sortMode;
       loadContributionActions();
       loadNotes();
       openRequestedNote();
